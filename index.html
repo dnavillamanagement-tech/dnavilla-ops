@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5d8c19">
+<title>DNA Villa — Operasional</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header>
+  <button class="refresh" id="btnRefresh" aria-label="Muat ulang data">↻ Muat ulang</button>
+  <h1>DNA Villa — Operasional</h1>
+  <small id="hDate">Memuat…</small>
+</header>
+
+<main>
+  <div class="card who"><span>Nama Anda</span><input id="staff" type="text" maxlength="40" placeholder="contoh: Made" autocomplete="name" enterkeyhint="done"></div>
+  <div id="globalErr"></div>
+
+  <section id="v-today" class="view active">
+    <div class="stats">
+      <button class="stat" data-go="v-in"><b id="nIn">–</b><span>Check-in</span></button>
+      <button class="stat" data-go="v-house"><b id="nHouse">–</b><span>In-house</span></button>
+      <button class="stat" data-go="v-out"><b id="nOut">–</b><span>Check-out</span></button>
+    </div>
+    <h2>Perlu perhatian</h2>
+    <div id="alerts"><div class="card center muted"><div class="spin"></div>Memuat data…</div></div>
+    <h2>Daftar tamu hari ini</h2>
+    <div id="lists"></div>
+  </section>
+
+  <section id="v-in" class="view">
+    <h2>Check-in hari ini</h2>
+    <p class="muted">Ketuk unit untuk isi kondisi kamar, foto per area, dan hitung inventori.</p>
+    <div id="inList"></div>
+  </section>
+
+  <section id="v-room" class="view">
+    <button class="ghost back" data-go="v-in">← Kembali ke Check-in</button>
+    <div class="card" id="rHead"></div>
+    <div class="card">
+      <span class="lbl" style="margin-top:0">1. Kondisi kamar</span>
+      <div class="radios">
+        <label><input class="s-siap" type="radio" name="st" value="Siap"><span>Siap</span></label>
+        <label><input type="radio" name="st" value="Belum siap"><span>Belum siap</span></label>
+        <label><input class="s-masalah" type="radio" name="st" value="Ada masalah"><span>Ada masalah</span></label>
+      </div>
+      <label class="lbl" for="rnote">2. Catatan (opsional)</label>
+      <textarea id="rnote" rows="2" maxlength="500" placeholder="Contoh: AC belum dingin"></textarea>
+    </div>
+    <div class="card">
+      <span class="lbl" style="margin-top:0">3. Foto per area villa</span>
+      <div class="muted">Setiap area wajib 1 foto.</div>
+      <div class="lbl" id="progress" style="margin:8px 0"></div>
+      <div id="areas"></div>
+    </div>
+    <div class="card" id="rInv"></div>
+    <div class="muted" style="margin:0 4px 10px">Status "Siap" hanya bisa disimpan jika semua area berfoto dan inventori sudah dihitung.</div>
+    <div class="actbar"><button class="full" id="saveRoom">Simpan & kembali</button></div>
+  </section>
+
+  <section id="v-inv" class="view">
+    <button class="ghost back" id="invBack">← Kembali</button>
+    <div class="card" id="iHead"></div>
+    <div class="card"><div id="iItems"></div></div>
+    <div class="card">
+      <label class="lbl" for="inote" style="margin-top:0">Catatan (opsional)</label>
+      <textarea id="inote" rows="2" maxlength="500" placeholder="Contoh: 1 gelas wine pecah di kamar mandi"></textarea>
+    </div>
+    <div class="actbar"><button class="full" id="saveInv">Simpan hitungan</button></div>
+  </section>
+
+  <section id="v-house" class="view">
+    <h2>Tamu in-house</h2>
+    <p class="muted">Linen & towel diganti setiap 3 hari dihitung dari tanggal check-in.</p>
+    <div id="houseList"></div>
+  </section>
+
+  <section id="v-out" class="view">
+    <h2>Check-out hari ini</h2>
+    <p class="muted">Cek inventori setelah tamu meninggalkan villa.</p>
+    <div id="outList"></div>
+  </section>
+
+  <section id="v-hist" class="view">
+    <h2>Riwayat</h2>
+    <div class="daybar"><button class="ghost" id="dPrev" aria-label="Hari sebelumnya">‹</button><b id="dLabel"></b><button class="ghost" id="dNext" aria-label="Hari berikutnya">›</button></div>
+    <input type="date" id="dPick" aria-label="Pilih tanggal" style="width:100%;font:inherit;font-size:17px;padding:10px;border:2px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff">
+    <select id="hUnit" aria-label="Pilih unit"><option value="">Semua unit</option></select>
+    <label class="tog"><input type="checkbox" id="hBad"> Hanya yang bermasalah</label>
+    <div id="hist"></div>
+    <button class="full" id="pdf">Unduh PDF</button>
+    <button class="ghost full" style="margin-top:8px" id="csv">Unduh Excel (CSV)</button>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs"></nav>
+<div class="toast" id="toast"></div>
+
+<script src="config.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
