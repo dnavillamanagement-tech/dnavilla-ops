@@ -19,6 +19,11 @@ function dnum(k){ var p = k.split("-").map(Number); return Date.UTC(p[0], p[1]-1
 function addD(k, n){ return new Date(dnum(k) + n*864e5).toISOString().slice(0,10); }
 function short(k){ if(!k) return "–"; var d = new Date(dnum(k)); return d.getUTCDate() + " " + MON[d.getUTCMonth()]; }
 function long(k){ var d = new Date(dnum(k)); return DAYS[d.getUTCDay()] + ", " + short(k) + " " + d.getUTCFullYear(); }
+function nights(s){ return s.co ? Math.round((dnum(s.co) - dnum(s.ci)) / 864e5) : 0; }
+function stayLine(s){
+  var nb = function(t){ return t.replace(/ /g, "\u00a0"); };
+  return s.co ? nb(short(s.ci) + " → " + short(s.co)) + " · " + nb(nights(s) + " malam") : nb(short(s.ci)) + " → check-out belum diisi";
+}
 function items(){ return DAY ? DAY.items.reduce(function(a, c){ return a.concat(c[1]); }, []) : []; }
 function badge(st){ return st === "Siap" ? "b-ok" : st === "Ada masalah" ? "b-bad" : "b-warn"; }
 function byKey(list, key){ for(var i = 0; i < list.length; i++) if(list[i].key === key) return list[i]; return null; }
@@ -120,7 +125,7 @@ function renderToday(){
   function block(title, arr, go, tag){
     return '<div class="card"><h3>' + title + ' (' + arr.length + ')</h3>' + (arr.length ? arr.map(function(s){
       var t = tag(s);
-      return '<div class="mini" data-go="' + go + '"><span><b>' + esc(s.unit) + '</b><br><span class="muted">' + esc(s.guest) + '</span></span><span class="badge ' + t[0] + '" style="align-self:center">' + esc(t[1]) + '</span></div>';
+      return '<div class="mini" data-go="' + go + '"><span><b>' + esc(s.unit) + '</b><br><span class="muted">' + esc(s.guest) + '</span><br><span class="muted" style="font-size:15px">📅 ' + esc(stayLine(s)) + '</span></span><span class="badge ' + t[0] + '" style="align-self:center">' + esc(t[1]) + '</span></div>';
     }).join("") : '<div class="muted">Tidak ada</div>') + '</div>';
   }
   $("lists").innerHTML =
@@ -138,7 +143,7 @@ function renderIn(){
     var st = s.state, ps = s.photos;
     var info = [esc(s.guest), s.pax ? esc(s.pax) + " tamu" : "", s.time ? "Jam " + esc(s.time) : ""].filter(Boolean).join(" · ");
     return '<div class="card tap" data-room="' + esc(s.key) + '">' +
-      '<div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + info + '</div></div>' +
+      '<div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + info + '</div><div class="muted">📅 ' + esc(stayLine(s)) + '</div></div>' +
       '<span class="badge ' + badge(st.status) + '">' + esc(st.status) + '</span></div>' +
       (s.note ? '<div class="note"><b>Catatan booking:</b> ' + esc(s.note) + '</div>' : "") +
       (st.note ? '<div class="note"><b>Kondisi:</b> ' + esc(st.note) + '</div>' : "") +
@@ -187,6 +192,7 @@ function openRoom(key){
   var st = cur.state;
   $("rHead").innerHTML = '<div class="unit">' + esc(cur.unit) + '</div><div class="hero">' + esc(cur.guest) + '</div>' +
     '<div class="muted">' + ["Check-in " + (cur.time || "–"), cur.pax ? cur.pax + " tamu" : "", cur.channel].filter(Boolean).map(esc).join(" · ") + '</div>' +
+    '<div class="muted">📅 ' + esc(stayLine(cur)) + '</div>' +
     (cur.note ? '<div class="note"><b>Catatan booking:</b> ' + esc(cur.note) + '</div>' : "") +
     (cur.req ? '<div class="note"><b>Permintaan khusus:</b> ' + esc(cur.req) + '</div>' : "");
   document.querySelectorAll('input[name="st"]').forEach(function(el){ el.checked = el.value === st.status; });
@@ -300,7 +306,7 @@ function openInv(key, mode){
   inv = {s: s, mode: mode, first: first, ref: ref, cnt: cnt, rus: rus, open: {}, pics: {}, uploading: 0};
   if(mode === "out"){ tab = "v-out"; renderTabs(); }
   $("iHead").innerHTML = '<div class="unit">' + esc(s.unit) + '</div><div class="hero">' + (mode === "in" ? "Inventori sebelum check-in" : "Cek inventori setelah check-out") + '</div>' +
-    '<div class="muted">' + esc(s.guest) + ' · ' + short(s.ci) + ' – ' + short(s.co) + '</div>' +
+    '<div class="muted">' + esc(s.guest) + '<br>📅 ' + esc(stayLine(s)) + '</div>' +
     '<div class="note">' + (first ? "<b>Hitungan pertama.</b> Isi jumlah aktual setiap item, termasuk 0 kalau tidak ada. Hasilnya menjadi standar unit ini."
       : ref ? "Hitung item di villa. Kalau jumlahnya berbeda, ubah dengan tombol − dan +." : "Belum ada hitungan pembanding untuk unit ini. Isi jumlah aktual setiap item.") + '</div>' +
     (ref ? '<button class="full" style="margin-top:12px" id="allSame">Semua jumlah sama, simpan</button>' : "");
@@ -383,7 +389,7 @@ function renderHouse(){
       var ok = l.changes.some(inW), sk = !ok && l.skips.some(function(x){ return inW(x.d); });
       return '<span class="chip ' + (ok ? "ok" : sk ? "warn" : d <= DAY.today ? "bad" : "") + '">' + short(d) + " " + (ok ? "✓" : sk ? "–" : d <= DAY.today ? "✗" : "") + '</span>';
     }).join("") || '<span class="muted">Tidak ada jadwal ganti sebelum check-out</span>';
-    return '<div class="card"><div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + esc(s.guest) + ' · ' + short(s.ci) + ' – ' + short(s.co) + '</div></div>' +
+    return '<div class="card"><div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + esc(s.guest) + '<br>📅 ' + esc(stayLine(s)) + '</div></div>' +
       '<span class="badge ' + l.cls + '">' + esc(l.txt) + '</span></div>' +
       '<div class="sched">' + sched + '</div>' +
       (l.pending ? '<div class="note"><b>Diminta tamu</b> · dicatat ' + esc(l.pending.staff) + ' ' + short(l.pending.d) + ' ' + esc(l.pending.time) + (l.pending.why ? '<br>' + esc(l.pending.why) : "") + '</div>' : "") +
@@ -422,7 +428,7 @@ function renderOut(){
   $("outList").innerHTML = DAY.checkouts.map(function(s){
     var t = outState(s), iv = s.inv;
     var d = iv ? [iv.short ? "Kurang: " + iv.short : "", iv.broken ? "Rusak: " + iv.broken : ""].filter(Boolean) : [];
-    return '<div class="card tap" data-out="' + esc(s.key) + '"><div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + esc(s.guest) + ' · ' + short(s.ci) + ' – ' + short(s.co) + '</div></div>' +
+    return '<div class="card tap" data-out="' + esc(s.key) + '"><div class="row"><div><div class="unit">' + esc(s.unit) + '</div><div class="muted">' + esc(s.guest) + '<br>📅 ' + esc(stayLine(s)) + '</div></div>' +
       '<span class="badge ' + t[0] + '">' + esc(t[1]) + '</span></div>' +
       (d.length ? '<div class="note">' + esc(d.join(" · ")) + (iv.note ? "<br>" + esc(iv.note) : "") + '</div>' : "") +
       (s.checkinToday ? '<div class="chips"><span class="chip bad">Ada tamu check-in hari ini</span></div>' : "") +
