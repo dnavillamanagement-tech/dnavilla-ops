@@ -458,6 +458,7 @@ function histRows(){
 }
 function loadHist(){
   if(!DAY) return;
+  ensurePdf().catch(function(){});
   if(!hDay) hDay = DAY.today;
   $("dLabel").textContent = long(hDay);
   $("dPick").value = hDay; $("dPick").max = DAY.today;
@@ -515,40 +516,67 @@ function ensurePdf(){
     .catch(function(e){ pdfLib = null; throw e; });
   return pdfLib;
 }
+/** Buat PDF (sinkron, perlu pustaka PDF sudah dimuat) → Blob. */
+function buildPdf(){
+  var doc = new window.jspdf.jsPDF({unit: "mm", format: "a4"});
+  var rows = histRows(), green = [93, 140, 25];
+  var room = rows.filter(function(e){ return e.k === "room"; });
+  var lin = rows.filter(function(e){ return e.k === "linen"; });
+  var iv = rows.filter(function(e){ return e.k === "inv"; });
+  var lastRoom = {}; room.forEach(function(e){ lastRoom[e.unit] = e; });
+  var R = Object.keys(lastRoom).map(function(k){ return lastRoom[k]; });
+  doc.setFontSize(15); doc.text("Laporan Operasional Harian - DNA Villa", 14, 16);
+  doc.setFontSize(10);
+  doc.text(long(hDay) + (HIST.unit ? " - " + HIST.unit : " - Semua unit") + ($("hBad").checked ? " - hanya yang bermasalah" : ""), 14, 22);
+  doc.text("Kamar siap: " + R.filter(function(e){ return e.status === "Siap"; }).length + "/" + R.length +
+    "    Linen diganti: " + lin.filter(function(e){ return e.type === "Sudah diganti"; }).length +
+    "    Tidak diganti: " + lin.filter(function(e){ return e.type === "Tidak diganti"; }).length +
+    "    Inventori selisih: " + iv.filter(function(e){ return e.result === "Ada selisih"; }).length, 14, 28);
+  var y = 34;
+  function section(title, head, body){
+    doc.setFontSize(12); doc.text(title, 14, y + 4);
+    doc.autoTable({startY: y + 6, head: [head], body: body.length ? body : [["Tidak ada catatan"].concat(head.slice(1).map(function(){ return ""; }))],
+      styles: {fontSize: 8, cellPadding: 1.5, overflow: "linebreak"}, headStyles: {fillColor: green}, margin: {left: 14, right: 14}});
+    y = doc.lastAutoTable.finalY + 6;
+  }
+  section("Kesiapan kamar check-in (status terakhir)", ["Unit","Tamu","Status","Foto","Inventori","Staf","Jam","Catatan"],
+    R.map(function(e){ return [e.unit, e.guest, e.status, e.photos, e.inv, e.staff, e.time, e.note]; }));
+  section("Linen & towel", ["Unit","Tamu","Jadwal","Kegiatan","Keterangan","Staf","Jam"],
+    lin.map(function(e){ return [e.unit, e.guest, e.slot, e.type, e.why, e.staff, e.time]; }));
+  section("Inventori", ["Unit","Tamu","Cek","Hasil","Kurang","Rusak","Catatan","Staf","Jam"],
+    iv.map(function(e){ return [e.unit, e.guest, e.kind, e.result, e.short, e.broken, e.note + (e.photos.length ? " (" + e.photos.length + " foto)" : ""), e.staff, e.time]; }));
+  doc.setFontSize(8); doc.setTextColor(120);
+  doc.text("Dibuat dari aplikasi DNA Villa Operasional", 14, 290);
+  return doc.output("blob");
+}
+function pdfReady(){ return !!(window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable); }
+function waText(){
+  return "Laporan Operasional DNA Villa - " + long(hDay) + (HIST && HIST.unit ? " - " + HIST.unit : "");
+}
+/* Bagikan ke WhatsApp: di HP, PDF langsung terlampir (menu Bagikan → WhatsApp).
+   PDF dibuat langsung di dalam ketukan tombol, karena iPhone menolak "Bagikan" kalau ada jeda. */
+$("pdfShare").onclick = function(){
+  if(!HIST) return;
+  if(!pdfReady()){ toast("Menyiapkan PDF, ketuk lagi sebentar…"); ensurePdf().catch(function(ex){ toast(ex.message); }); return; }
+  var blob, file;
+  try { blob = buildPdf(); } catch(ex){ toast("PDF gagal dibuat: " + ex.message); return; }
+  try { file = new File([blob], fileName("pdf"), {type: "application/pdf"}); } catch(ex){ file = null; }
+  if(file && navigator.canShare && navigator.canShare({files: [file]})){
+    navigator.share({files: [file], title: waText(), text: waText()}).catch(function(ex){
+      if(ex && ex.name !== "AbortError") toast("Gagal membagikan: " + ex.message);
+    });
+    return;
+  }
+  /* Browser tidak bisa melampirkan file (misalnya laptop): unduh PDF, lalu buka WhatsApp. */
+  window.open("https://wa.me/?text=" + encodeURIComponent(waText() + " (PDF terlampir)"), "_blank");
+  download(blob, fileName("pdf"));
+  toast("PDF diunduh. Di WhatsApp, lampirkan file PDF tersebut.");
+};
 $("pdf").onclick = function(){
   if(!HIST) return;
   var btn = $("pdf"); btn.disabled = true; btn.textContent = "Membuat PDF…";
   ensurePdf().then(function(){
-    var doc = new window.jspdf.jsPDF({unit: "mm", format: "a4"});
-    var rows = histRows(), green = [93, 140, 25];
-    var room = rows.filter(function(e){ return e.k === "room"; });
-    var lin = rows.filter(function(e){ return e.k === "linen"; });
-    var iv = rows.filter(function(e){ return e.k === "inv"; });
-    var lastRoom = {}; room.forEach(function(e){ lastRoom[e.unit] = e; });
-    var R = Object.keys(lastRoom).map(function(k){ return lastRoom[k]; });
-    doc.setFontSize(15); doc.text("Laporan Operasional Harian - DNA Villa", 14, 16);
-    doc.setFontSize(10);
-    doc.text(long(hDay) + (HIST.unit ? " - " + HIST.unit : " - Semua unit") + ($("hBad").checked ? " - hanya yang bermasalah" : ""), 14, 22);
-    doc.text("Kamar siap: " + R.filter(function(e){ return e.status === "Siap"; }).length + "/" + R.length +
-      "    Linen diganti: " + lin.filter(function(e){ return e.type === "Sudah diganti"; }).length +
-      "    Tidak diganti: " + lin.filter(function(e){ return e.type === "Tidak diganti"; }).length +
-      "    Inventori selisih: " + iv.filter(function(e){ return e.result === "Ada selisih"; }).length, 14, 28);
-    var y = 34;
-    function section(title, head, body){
-      doc.setFontSize(12); doc.text(title, 14, y + 4);
-      doc.autoTable({startY: y + 6, head: [head], body: body.length ? body : [["Tidak ada catatan"].concat(head.slice(1).map(function(){ return ""; }))],
-        styles: {fontSize: 8, cellPadding: 1.5, overflow: "linebreak"}, headStyles: {fillColor: green}, margin: {left: 14, right: 14}});
-      y = doc.lastAutoTable.finalY + 6;
-    }
-    section("Kesiapan kamar check-in (status terakhir)", ["Unit","Tamu","Status","Foto","Inventori","Staf","Jam","Catatan"],
-      R.map(function(e){ return [e.unit, e.guest, e.status, e.photos, e.inv, e.staff, e.time, e.note]; }));
-    section("Linen & towel", ["Unit","Tamu","Jadwal","Kegiatan","Keterangan","Staf","Jam"],
-      lin.map(function(e){ return [e.unit, e.guest, e.slot, e.type, e.why, e.staff, e.time]; }));
-    section("Inventori", ["Unit","Tamu","Cek","Hasil","Kurang","Rusak","Catatan","Staf","Jam"],
-      iv.map(function(e){ return [e.unit, e.guest, e.kind, e.result, e.short, e.broken, e.note + (e.photos.length ? " (" + e.photos.length + " foto)" : ""), e.staff, e.time]; }));
-    doc.setFontSize(8); doc.setTextColor(120);
-    doc.text("Dibuat dari aplikasi DNA Villa Operasional", 14, 290);
-    download(doc.output("blob"), fileName("pdf"));
+    download(buildPdf(), fileName("pdf"));
   }).catch(function(ex){ toast(ex.message); }).then(function(){ btn.disabled = false; btn.textContent = "Unduh PDF"; });
 };
 
