@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5d8c19">
 <title>DNA Villa — Operasional</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -83,6 +83,44 @@
     <div id="outList"></div>
   </section>
 
+  <section id="v-lau" class="view">
+    <h2>Laundry linen & towel</h2>
+    <button class="full" data-kirim="">+ Kirim laundry</button>
+    <div id="lauList"></div>
+  </section>
+
+  <section id="v-lsend" class="view">
+    <button class="ghost back" data-go="v-lau">← Batal</button>
+    <div class="card">
+      <div class="hero" id="lsTitle"></div>
+      <div class="unit" id="lsName"></div>
+      <div id="lsPick"><label class="lbl" for="lsUnit">Unit / kompleks</label><select id="lsUnit"></select></div>
+      <div class="muted" id="lsVendor" style="margin-top:6px"></div>
+      <div id="lsAsal"></div>
+    </div>
+    <div class="card"><span class="lbl" style="margin:0">Hitung bersama vendor</span><div id="lsItems"></div><div class="lbl" id="lsTotal"></div></div>
+    <div class="card">
+      <label class="lbl" for="lsOrang" style="margin-top:0">Nama petugas vendor</label>
+      <input type="text" id="lsOrang" maxlength="40" placeholder="contoh: Pak Ketut" autocomplete="off">
+      <span class="lbl">Foto tumpukan (opsional)</span><div id="lsPhoto"></div>
+      <label class="lbl" for="lsNote">Catatan (opsional)</label>
+      <textarea id="lsNote" rows="2" maxlength="400" placeholder="Contoh: 1 sprei noda kopi"></textarea>
+    </div>
+    <div class="actbar"><button class="full" id="lsSave">Simpan & serahkan</button></div>
+  </section>
+
+  <section id="v-lrecv" class="view">
+    <button class="ghost back" data-go="v-lau">← Batal</button>
+    <div class="card" id="lrHead"></div>
+    <div class="card" id="lrItems"></div>
+    <div class="card">
+      <span class="lbl" style="margin-top:0">Foto nota (wajib)</span><div id="lrPhoto"></div>
+      <label class="lbl" for="lrNote">Catatan (opsional)</label>
+      <textarea id="lrNote" rows="2" maxlength="400"></textarea>
+    </div>
+    <div class="actbar"><button class="full" id="lrSave">Simpan penerimaan</button></div>
+  </section>
+
   <section id="v-hist" class="view">
     <h2>Riwayat</h2>
     <div class="daybar"><button class="ghost" id="dPrev" aria-label="Hari sebelumnya">‹</button><b id="dLabel"></b><button class="ghost" id="dNext" aria-label="Hari berikutnya">›</button></div>
@@ -98,7 +136,7 @@
 <nav class="tabs" id="tabs"></nav>
 <div class="toast" id="toast"></div>
 
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

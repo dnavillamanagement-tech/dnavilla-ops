@@ -59,10 +59,12 @@ function clean_(v) { return String(v == null ? '' : v).trim(); }
 /**
  * Membaca satu sheet: baris-baris sebagai objek dengan kunci dari colMap.
  * `required` = kunci kolom yang wajib ada. Kolom opsional yang tidak ada diisi ''.
+ * `ss` = spreadsheet lain (opsional); tanpa ini dipakai spreadsheet operasional.
  * t.col(name) = index kolom berdasarkan teks judul (untuk kolom item inventori).
  */
-function readTable_(sheetName, colMap, required) {
-  var sh = sheet_(sheetName);
+function readTable_(sheetName, colMap, required, ss) {
+  var sh = ss ? ss.getSheetByName(sheetName) : sheet_(sheetName);
+  if (!sh) throw new Error('Sheet "' + sheetName + '" tidak ditemukan.');
   var range = sh.getDataRange();
   var values = range.getValues();
   var display = range.getDisplayValues();

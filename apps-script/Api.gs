@@ -2,8 +2,10 @@
  * Api.gs — Apps Script dipakai sebagai "server data" (JSON API) untuk aplikasi di GitHub Pages.
  * GET  ?a=day            → data hari ini (check-in, in-house, check-out)
  * GET  ?a=hist&d=&u=     → riwayat satu tanggal
+ * GET  ?a=laundry        → kiriman laundry yang belum kembali + yang baru selesai
  * GET  ?a=thumbs&ids=    → foto mini
- * POST {a: 'saveStatus' | 'uploadPhoto' | 'deletePhoto' | 'saveLinen' | 'uploadInvPhoto' | 'saveInv', ...}
+ * POST {a: 'saveStatus' | 'uploadPhoto' | 'deletePhoto' | 'saveLinen' | 'uploadInvPhoto' | 'saveInv'
+ *       | 'laundryPhoto' | 'laundrySend' | 'laundryReceive', ...}
  * Semua isian diperiksa ulang di sini sebelum ditulis ke sheet.
  */
 
@@ -33,6 +35,7 @@ function doGet(e) {
       case 'day': return buildDay_();
       case 'hist': return buildHist_(String(p.d || ''), String(p.u || ''));
       case 'thumbs': return apiThumbs_(String(p.ids || '').split(','));
+      case 'laundry': return buildLaundry_();
       case 'ping': return { time: nowTime_(), today: todayKey_() };
       default: return { app: 'DNA Villa Operasional API', today: todayKey_() };
     }
@@ -50,6 +53,9 @@ function doPost(e) {
       case 'saveLinen': return apiSaveLinen_(req);
       case 'uploadInvPhoto': return apiUploadInvPhoto_(req);
       case 'saveInv': return apiSaveInv_(req);
+      case 'laundryPhoto': return apiLaundryPhoto_(req);
+      case 'laundrySend': return apiLaundrySend_(req);
+      case 'laundryReceive': return apiLaundryReceive_(req);
       default: throw new Error('Perintah tidak dikenal.');
     }
   }));
@@ -136,7 +142,7 @@ function buildDay_() {
 
   return {
     today: today, todayLabel: dayLabel_(today),
-    items: CONFIG.ITEMS, statuses: CONFIG.STATUSES,
+    items: CONFIG.ITEMS, statuses: CONFIG.STATUSES, laundryOn: laundryOn_(),
     checkins: checkins, checkouts: checkouts, inhouse: inhouse, std: stdOut,
     units: (function (m) { return Object.keys(m).map(function (k) { return m[k].name; }).sort(); })(getUnits_())
   };
@@ -163,6 +169,8 @@ function buildHist_(day, unit) {
     ev.push({ k: 'inv', unit: o.unit, guest: o.guest, kind: o.kind, result: o.result, short: o.short, broken: o.broken,
       note: o.note, photos: o.photos ? o.photos.split(/\s+/).filter(String) : [], staff: o.staff, time: o.time, counts: o.counts });
   });
+  // Masalah di spreadsheet laundry tidak boleh menghentikan Riwayat yang lain.
+  try { ev = ev.concat(laundryHist_(day, u)); } catch (e) { console.error(e && e.stack || e); }
   ev.sort(function (a, b) { return hhmm_(a.time) < hhmm_(b.time) ? -1 : hhmm_(a.time) > hhmm_(b.time) ? 1 : 0; });
   return { day: day, dayLabel: dayLabel_(day), today: todayKey_(), events: ev, items: allItems_() };
 }
