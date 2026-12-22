@@ -70,7 +70,7 @@ function load(silent){
   return get("day").then(function(d){
     $("globalErr").innerHTML = "";
     if(silent && document.body.classList.contains("form")) return;
-    DAY = d; renderAll();
+    DAY = d; renderAll(); return loadLaundry();
   }).catch(function(e){
     if(silent && DAY) return;
     $("globalErr").innerHTML = '<div class="err">⚠️ ' + esc(e.message) + '<button class="full" style="margin-top:10px" id="retry">Coba lagi</button></div>';
@@ -120,6 +120,14 @@ function renderToday(){
   if(n3) al.push(["al-warn", n3 + " permintaan ganti linen dari tamu", "v-house"]);
   if(n4) al.push(["al-warn", n4 + " unit check-out belum dicek inventori", "v-out"]);
   if(n5) al.push(["al-bad", n5 + " unit check-out ada selisih inventori", "v-out"]);
+  if(LAU){
+    var L = LAU.list, m1 = L.filter(function(b){ return lBad(b) && !b.recs.length; }).length, m2 = L.filter(function(b){ return lBad(b) && b.recs.length; }).length;
+    var m3 = L.filter(function(b){ return !b.recs.length && lLate(b) === 0; }).length, m4 = lWaiting();
+    if(m1) al.push(["al-bad", m1 + " laundry terlambat kembali", "v-lau"]);
+    if(m2) al.push(["al-bad", m2 + " laundry kembali tapi kurang", "v-lau"]);
+    if(m3) al.push(["al-warn", m3 + " laundry seharusnya kembali hari ini", "v-lau"]);
+    if(m4) al.push(["al-warn", m4 + " unit check-out belum kirim laundry", "v-out"]);
+  }
   $("alerts").innerHTML = al.length ? al.map(function(a){ return '<button class="alert ' + a[0] + '" data-go="' + a[2] + '">' + esc(a[1]) + ' →</button>'; }).join("")
     : '<div class="alert al-ok">Semua pekerjaan hari ini beres</div>';
   function block(title, arr, go, tag){
@@ -396,6 +404,7 @@ function renderHouse(){
       (l.skip ? '<div class="note"><b>Tidak diganti:</b> ' + esc(l.skip.why) + ' · ' + esc(l.skip.staff) + ' ' + esc(l.skip.time) + '</div>' : "") +
       (l.last ? '<div class="muted" style="margin-top:8px">Terakhir: ' + esc(l.last.type) + ' · ' + esc(l.last.staff) + ' ' + short(l.last.d) + ' ' + esc(l.last.time) + '</div>' : "") +
       '<button class="full" style="margin-top:12px" data-lin="' + k + '" data-t="Sudah diganti">Sudah diganti</button>' +
+      (LAU && lChangedToday(s) ? lButton(s.unit, LAU.src[1]) : "") +
       '<div class="btn3"><button class="ghost" data-lin="' + k + '" data-t="Diminta tamu">Diminta tamu</button><button class="ghost" data-skip="' + k + '">Tidak diganti</button></div>' +
       (skipOpen === s.key ? '<div class="reasons"><b>Kenapa tidak diganti?</b>' +
         '<input type="text" id="skipNote" maxlength="200" placeholder="Keterangan tambahan (opsional)" style="margin-top:8px">' +
@@ -433,22 +442,267 @@ function renderOut(){
       (d.length ? '<div class="note">' + esc(d.join(" · ")) + (iv.note ? "<br>" + esc(iv.note) : "") + '</div>' : "") +
       (s.checkinToday ? '<div class="chips"><span class="chip bad">Ada tamu check-in hari ini</span></div>' : "") +
       (iv ? '<div class="muted" style="margin-top:8px">Dicek ' + esc(iv.staff) + ' ' + esc(iv.time) + '</div>' : "") +
-      '<div class="tapnote">' + (iv ? "Ketuk untuk cek ulang →" : "Ketuk untuk cek inventori →") + '</div></div>';
+      '<div class="tapnote">' + (iv ? "Ketuk untuk cek ulang →" : "Ketuk untuk cek inventori →") + '</div>' + (LAU ? lButton(s.unit, LAU.src[0]) : "") + '</div>';
   }).join("") || '<div class="card center muted">Tidak ada check-out hari ini.</div>';
 }
 
+/* ===== Laundry linen & towel =====
+   Satu batch = unit (atau kompleks kolektif) + tanggal diserahkan ke vendor. Harga tidak ada di aplikasi ini. */
+var LAU = null, lErr = "", lFilter = "open", lPlace = "", lOpen = {}, lf = null;
+
+function loadLaundry(){
+  if(!DAY || !DAY.laundryOn) return Promise.resolve();
+  return get("laundry").then(function(d){ LAU = d; lErr = ""; }).catch(function(e){ lErr = e.message; }).then(function(){
+    if(!document.body.classList.contains("form")) renderAll();
+  });
+}
+function lKeys(o){ return LAU.items.filter(function(n){ return o[n]; }); }
+function lSum(o){ return LAU.items.reduce(function(a, n){ return a + (o[n] || 0); }, 0); }
+function lTxt(o){ return lKeys(o).filter(function(n){ return o[n] > 0; }).map(function(n){ return n + " " + o[n]; }).join(", "); }
+function lPlaceOf(unit){
+  var u = String(unit).toLowerCase();
+  return LAU ? LAU.places.filter(function(p){ return p.units.some(function(x){ return x.toLowerCase() === u; }); })[0] : null;
+}
+function lPlaceBy(name){ return LAU.places.filter(function(p){ return p.name === name; })[0]; }
+function lNota(place, n){ var v = place && LAU.vendors[place.vendor]; return v && v[n] ? "di nota: " + v[n] : ""; }
+function lShort(u){ return u.replace(/^villa /i, ""); }
+function lLeft(b){
+  var o = {};
+  LAU.items.forEach(function(n){ o[n] = b.sent[n] - b.recs.reduce(function(a, r){ return a + r.got[n]; }, 0); });
+  return o;
+}
+function lKurang(b){ var l = lLeft(b); return LAU.items.reduce(function(a, n){ return a + Math.max(0, l[n]); }, 0); }
+function lLate(b){ return Math.round((dnum(DAY.today) - dnum(b.day)) / 864e5) - LAU.lateDays; }
+function lStatus(b){
+  var k = lKurang(b);
+  if(k && b.recs.length) return ["b-bad", "Kurang " + k];
+  if(k && lLate(b) > 0) return ["b-bad", "Terlambat " + lLate(b) + " hari"];
+  if(k) return ["b-warn", lLate(b) === 0 ? "Kembali hari ini" : "Di vendor"];
+  var l = lLeft(b), x = LAU.items.reduce(function(a, n){ return a + Math.max(0, -l[n]); }, 0);
+  return x ? ["b-warn", "Lebih " + x] : ["b-ok", "Lengkap"];
+}
+function lBad(b){ return lKurang(b) > 0 && (b.recs.length > 0 || lLate(b) > 0); }
+/* Linen unit ini sudah dikirim hari ini? */
+function lSent(unit){
+  var p = lPlaceOf(unit), u = String(unit).toLowerCase();
+  return !!p && LAU.list.some(function(b){
+    return b.place === p.name && b.day === DAY.today && (!p.kol || b.asal.some(function(x){ return x.toLowerCase() === u; }));
+  });
+}
+function lChangedToday(s){ return (s.logs || []).some(function(l){ return l.type === "Sudah diganti" && l.d === DAY.today; }); }
+/* Unit yang hari ini punya linen kotor dan belum dikirim. */
+function lReady(){
+  return DAY.checkouts.concat(DAY.inhouse.filter(lChangedToday)).map(function(s){ return s.unit; }).filter(function(u){ return lPlaceOf(u) && !lSent(u); });
+}
+function lWaiting(){ return LAU ? DAY.checkouts.filter(function(s){ return lPlaceOf(s.unit) && !lSent(s.unit); }).length : 0; }
+function lButton(unit, src){
+  var p = lPlaceOf(unit); if(!p) return "";
+  var name = p.kol ? p.name : "";
+  if(lSent(unit)) return '<div class="chips"><span class="chip ok">Laundry sudah dikirim' + (name ? " (" + esc(name) + ")" : "") + ' ✓</span></div>';
+  return '<button class="ghost full" style="margin-top:12px" data-kirim="' + esc(p.name) + '" data-src="' + esc(src) + '">Kirim laundry' + (name ? " " + esc(name) : "") + '</button>';
+}
+
+function lDetail(b){
+  var g = {}, l = lLeft(b), any = b.recs.length > 0;
+  LAU.items.forEach(function(n){ g[n] = b.sent[n] - l[n]; });
+  return '<details data-det="' + esc(b.id) + '"' + (lOpen[b.id] ? " open" : "") + '><summary>Lihat rincian</summary>' +
+    '<table class="t3"><thead><tr><th>Item</th><th>Kirim</th><th>Kembali</th><th>Kurang</th></tr></thead><tbody>' +
+    LAU.items.filter(function(n){ return b.sent[n] || g[n]; }).map(function(n){
+      return '<tr><td>' + esc(n) + '</td><td>' + b.sent[n] + '</td><td>' + g[n] + '</td><td class="' + (any && l[n] > 0 ? "neg" : "") + '">' + (l[n] < 0 ? "lebih " + -l[n] : l[n]) + '</td></tr>';
+    }).join("") + '</tbody></table>' +
+    '<div class="ev"><b>Dikirim</b> ' + short(b.day) + ' ' + esc(b.time) + ' oleh ' + esc(b.staff) + '<div class="muted">Diambil ' + esc(b.orang) + (b.photo ? " · ada foto" : "") + (b.note ? " · " + esc(b.note) : "") + '</div></div>' +
+    b.recs.map(function(r){
+      return '<div class="ev"><b>Diterima</b> ' + short(r.day) + ' ' + esc(r.time) + ' oleh ' + esc(r.staff) + '<div class="muted">' + lSum(r.got) + ' pcs · foto nota tersimpan' +
+        (r.rus ? " · Rusak/noda: " + esc(r.rus) : "") + (r.note ? " · " + esc(r.note) : "") + '</div></div>';
+    }).join("") +
+    (any ? "" : '<button class="ghost full" data-ledit="' + esc(b.id) + '">Perbaiki hitungan kirim</button>') + '</details>';
+}
+function renderLaundry(){
+  if(!DAY.laundryOn) return;
+  if(!LAU){
+    $("lauList").innerHTML = lErr ? '<div class="err" style="margin-top:12px">' + esc(lErr) + '</div>' : '<div class="card center muted" style="margin-top:12px"><div class="spin"></div>Memuat laundry…</div>';
+    return;
+  }
+  var kom = LAU.places.map(function(p){ return p.komplek; }).filter(function(k, i, a){ return a.indexOf(k) === i; });
+  var L = LAU.list.filter(function(b){ var p = lPlaceBy(b.place); return !lPlace || (p && p.komplek === lPlace); });
+  var sets = {open: L.filter(lKurang), bad: L.filter(lBad), done: L.filter(function(b){ return !lKurang(b); })};
+  var rows = sets[lFilter].slice().sort(function(a, b){ return lFilter === "done" ? dnum(b.day) - dnum(a.day) : dnum(a.day) - dnum(b.day); });
+  var w = lWaiting();
+  $("lauList").innerHTML = (lErr ? '<div class="err" style="margin-top:12px">Data laundry belum terbaru: ' + esc(lErr) + '</div>' : "") +
+    (w ? '<button class="alert al-warn" style="margin-top:10px" data-go="v-out">' + w + ' unit check-out belum kirim laundry →</button>' : "") +
+    '<div class="ringkas">' + [["open","Di vendor"],["bad","Bermasalah"],["done","Lengkap"]].map(function(f){
+      return '<button data-lf="' + f[0] + '" aria-pressed="' + (lFilter === f[0]) + '" class="' + (lFilter === f[0] ? "on" : "") + (f[0] === "bad" && sets.bad.length ? " red" : "") + '"><b>' + sets[f[0]].length + '</b>' + f[1] + '</button>';
+    }).join("") + '</div>' +
+    '<select id="lKom" aria-label="Pilih kompleks" style="margin-bottom:12px"><option value="">Semua kompleks</option>' + kom.map(function(k){ return '<option' + (k === lPlace ? " selected" : "") + '>' + esc(k) + '</option>'; }).join("") + '</select>' +
+    (rows.map(function(b){
+      var t = lStatus(b), k = lKurang(b);
+      return '<div class="card"><div class="row"><div><div class="unit">' + esc(b.place) + '</div><div class="muted">Diserahkan ' + short(b.day) + (/\((\d+)\)$/.test(b.id) ? " (kiriman " + /\((\d+)\)$/.exec(b.id)[1] + ")" : "") + ' · ' + lSum(b.sent) + ' pcs<br>' +
+        esc(b.vendor || "Vendor belum diisi") + ' · ' + esc(b.src) + (b.asal.length ? '<br>Dari: ' + esc(b.asal.map(lShort).join(", ")) : "") + '</div></div><span class="badge ' + t[0] + '">' + esc(t[1]) + '</span></div>' +
+        (k && b.recs.length ? '<div class="note"><b>Belum kembali:</b> ' + esc(lTxt(lLeft(b))) + '</div>' : "") +
+        (k ? '<button class="full" style="margin-top:12px" data-lrecv="' + esc(b.id) + '">' + (b.recs.length ? "Terima sisanya" : "Terima kembali") + '</button>' : "") + lDetail(b) + '</div>';
+    }).join("") || '<div class="card center muted">' + (lFilter === "done" ? "Belum ada laundry yang selesai dalam 14 hari terakhir." : lFilter === "bad" ? "Tidak ada laundry bermasalah." : "Tidak ada laundry di vendor.") + '</div>');
+}
+$("lauList").addEventListener("change", function(e){ if(e.target.id === "lKom"){ lPlace = e.target.value; renderLaundry(); } });
+$("lauList").addEventListener("toggle", function(e){ var id = e.target.dataset && e.target.dataset.det; if(id) lOpen[id] = e.target.open; }, true);
+
+function lNewForm(o){ o.photo = null; o.up = false; o.rid = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12); lf = o; }
+function lPhotoBox(box, label){
+  $(box).innerHTML = '<div class="fotorow"><label class="upload' + (lf.up ? " busy" : "") + '">' + (lf.up ? "Mengunggah…" : lf.photo ? "Ganti foto" : label) +
+    '<input type="file" accept="image/*" capture="environment"></label>' + (lf.photo ? '<img src="' + lf.photo.thumb + '" alt="Foto yang dipilih">' : "") + '</div>';
+}
+function lPhotoPick(e, box, label, kind){
+  var file = e.target.files && e.target.files[0]; e.target.value = "";
+  if(!file) return;
+  var by = staff(); if(!by) return;
+  var f = lf, place = f.t === "send" ? f.place : f.b.place;
+  if(!place){ toast("Pilih unit dulu"); return; }
+  f.up = true; busy++; lPhotoBox(box, label); toast("Mengunggah foto…", true);
+  compress(file).then(function(c){
+    return post({a: "laundryPhoto", place: place, kind: kind, staff: by, mime: "image/jpeg", data: c.full}).then(function(r){
+      f.photo = {url: r.url, thumb: "data:image/jpeg;base64," + c.thumb}; toast("Foto tersimpan");
+    });
+  }).catch(function(ex){ toast("Foto gagal: " + ex.message); }).then(function(){ busy--; f.up = false; if(lf === f) lPhotoBox(box, label); });
+}
+$("lsPhoto").addEventListener("change", function(e){ lPhotoPick(e, "lsPhoto", "Ambil foto", "kirim"); });
+$("lrPhoto").addEventListener("change", function(e){ lPhotoPick(e, "lrPhoto", "Ambil foto nota", "nota"); });
+
+function openSend(name, src, id){
+  if(!LAU){ toast(lErr || "Data laundry masih dimuat, coba lagi sebentar"); return; }
+  var old = id ? byId(LAU.list, id) : null, qty = {};
+  LAU.items.forEach(function(n){ qty[n] = old ? old.sent[n] : 0; });
+  lNewForm({t: "send", place: old ? old.place : name, src: old ? old.src : src || LAU.src[0], edit: old ? old.id : "", qty: qty, asal: old ? old.asal.slice() : []});
+  if(!old) lPretick();
+  $("lsTitle").textContent = old ? "Perbaiki kiriman" : "Kirim laundry";
+  $("lsName").textContent = lf.place;
+  $("lsPick").style.display = lf.place ? "none" : "";
+  $("lsUnit").innerHTML = '<option value="">Pilih…</option>' + LAU.places.map(function(p){ return '<option value="' + esc(p.name) + '">' + esc(p.name) + (p.kol ? " (kolektif)" : "") + '</option>'; }).join("");
+  $("lsOrang").value = old ? old.orang : "";
+  $("lsNote").value = old ? old.note : "";
+  tab = "v-lau"; renderTabs(); lSendHead(); lSendItems(); lPhotoBox("lsPhoto", "Ambil foto"); show("v-lsend");
+}
+function byId(list, id){ return list.filter(function(b){ return b.id === id; })[0]; }
+function lPretick(){
+  var p = lPlaceBy(lf.place), r = lReady();
+  lf.asal = p && p.kol ? p.units.filter(function(u){ return r.some(function(x){ return x.toLowerCase() === u.toLowerCase(); }); }) : [];
+}
+function lSendHead(){
+  var p = lPlaceBy(lf.place), again = p && !lf.edit && LAU.list.some(function(b){ return b.place === p.name && b.day === DAY.today; });
+  $("lsVendor").innerHTML = p ? esc(p.vendor || "Vendor belum diisi") + (p.vendor ? " (otomatis)" : "") + '<br>Diserahkan ' + short(lf.edit ? byId(LAU.list, lf.edit).day : DAY.today) : "Vendor terisi otomatis dari unit.";
+  $("lsAsal").innerHTML = (again ? '<div class="note"><b>Sudah ada kiriman hari ini.</b> Ini akan dicatat sebagai kiriman tambahan.</div>' : "") + (p && p.kol ?
+    '<div class="note">Kompleks ini kolektif (satu pemilik): hitung semua unit jadi satu, lalu tandai unit asalnya. Minta vendor menulis unit asal itu di nota.</div>' +
+    '<span class="lbl">Linen dari unit mana?</span><div class="chips" style="margin:0">' + p.units.map(function(u){
+      var on = lf.asal.indexOf(u) >= 0;
+      return '<button class="ghost sm' + (on ? " pick" : "") + '" aria-pressed="' + on + '" data-asal="' + esc(u) + '">' + (on ? "✓ " : "") + esc(lShort(u)) + '</button>';
+    }).join("") + '</div>' :
+    '<span class="lbl">Asal linen</span><div class="btn3" style="margin:0">' + LAU.src.map(function(s){
+      return '<button class="ghost sm' + (lf.src === s ? " pick" : "") + '" aria-pressed="' + (lf.src === s) + '" data-lsrc="' + esc(s) + '">' + esc(s) + '</button>';
+    }).join("") + '</div>');
+}
+function lSendItems(){
+  var p = lPlaceBy(lf.place);
+  $("lsItems").innerHTML = LAU.items.map(function(n, i){
+    return '<div class="it"><label class="nm" for="lq' + i + '">' + esc(n) + '<br><span class="ref">' + esc(lNota(p, n)) + '</span></label><div class="step">' +
+      '<button data-lq="' + i + '" data-v="-1" aria-label="Kurangi ' + esc(n) + '">−</button><input type="number" inputmode="numeric" min="0" max="999" id="lq' + i + '" data-i="' + i + '" value="' + lf.qty[n] + '">' +
+      '<button data-lq="' + i + '" data-v="1" aria-label="Tambah ' + esc(n) + '">+</button></div></div>';
+  }).join("");
+  lTotal();
+}
+function lTotal(){ $("lsTotal").textContent = "Total " + lSum(lf.qty) + " pcs"; }
+function lClamp(v){ return Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); }
+$("lsUnit").onchange = function(){ lf.place = this.value; lPretick(); lSendHead(); lSendItems(); };
+$("lsAsal").addEventListener("click", function(e){
+  var a = e.target.closest("[data-asal]"), s = e.target.closest("[data-lsrc]");
+  if(a){ var u = a.dataset.asal, i = lf.asal.indexOf(u); if(i >= 0) lf.asal.splice(i, 1); else lf.asal.push(u); lSendHead(); }
+  if(s){ lf.src = s.dataset.lsrc; lSendHead(); }
+});
+$("lsItems").addEventListener("click", function(e){
+  var b = e.target.closest("[data-lq]"); if(!b) return;
+  var n = LAU.items[b.dataset.lq];
+  lf.qty[n] = lClamp(lf.qty[n] + Number(b.dataset.v)); $("lq" + b.dataset.lq).value = lf.qty[n]; lTotal();
+});
+$("lsItems").addEventListener("input", function(e){ if(e.target.dataset.i){ lf.qty[LAU.items[e.target.dataset.i]] = lClamp(e.target.value); lTotal(); } });
+$("lsItems").addEventListener("change", function(e){ if(e.target.dataset.i) e.target.value = lf.qty[LAU.items[e.target.dataset.i]]; });
+$("lsItems").addEventListener("focusin", function(e){ if(e.target.select) e.target.select(); });
+
+function lPost(btn, body, done){
+  var f = lf, label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Menyimpan…"; busy++;
+  post(body).then(function(d){
+    LAU = d; lErr = ""; lOpen = {}; lPlace = "";
+    toast(d.dup ? "Sudah tersimpan sebelumnya. Cek jumlahnya di daftar." : done());
+    if(lf === f) go("v-lau"); else renderAll();
+  }).catch(function(ex){ toast(ex.message); }).then(function(){ busy--; btn.disabled = false; btn.textContent = label; });
+}
+$("lsSave").onclick = function(){
+  var by = staff(); if(!by) return;
+  var f = lf, p = lPlaceBy(f.place), orang = $("lsOrang").value.trim();
+  if(!p){ toast("Pilih unit dulu"); return; }
+  if(p.kol && !f.asal.length){ toast("Tandai linen dari unit mana"); return; }
+  if(!lSum(f.qty)){ toast("Isi jumlah linen dan towel dulu"); return; }
+  if(!orang){ toast("Tulis nama petugas vendor"); $("lsOrang").focus(); return; }
+  if(f.up){ toast("Tunggu foto selesai diunggah"); return; }
+  lPost(this, {a: "laundrySend", rid: f.rid, edit: f.edit, place: f.place, src: f.src, asal: f.asal, qty: f.qty, orang: orang, note: $("lsNote").value, photo: f.photo ? f.photo.url : "", staff: by},
+    function(){ lFilter = "open"; return "Tersimpan: " + f.place + " · " + lSum(f.qty) + " pcs"; });
+};
+
+function openRecv(id){
+  var b = byId(LAU.list, id); if(!b) return;
+  lNewForm({t: "recv", b: b, left: lLeft(b), cek: {}});
+  $("lrHead").innerHTML = '<div class="hero">Terima laundry</div><div class="unit">' + esc(b.place) + '</div><div class="muted">Diserahkan ' + short(b.day) + ' oleh ' + esc(b.staff) + '<br>' + esc(b.vendor) +
+    (b.asal.length ? '<br>Dari: ' + esc(b.asal.map(lShort).join(", ")) : "") + '</div><div class="note">Hitung barangnya, lalu cocokkan dengan catatan saat dikirim.</div>';
+  $("lrNote").value = "";
+  tab = "v-lau"; renderTabs(); lRecvItems(); lPhotoBox("lrPhoto", "Ambil foto nota"); show("v-lrecv");
+}
+function lRecvRows(){ return LAU.items.filter(function(n){ return lf.left[n] > 0; }); }
+function lRecvItems(){
+  var p = lPlaceBy(lf.b.place);
+  $("lrItems").innerHTML = lRecvRows().map(function(n){
+    var c = lf.cek[n], s = lf.left[n], e = esc(n);
+    return '<div class="cek"><div class="row"><span class="nm">' + e + '<br><span class="muted" style="font-size:14px;font-weight:400">' + esc(lNota(p, n)) + '</span></span><span class="cnt">' + (lf.b.recs.length ? "Sisa " : "Dikirim ") + s + '</span></div>' +
+      '<div class="btn3"><button class="ghost sm' + (c && c.ok ? " good" : "") + '" aria-pressed="' + !!(c && c.ok) + '" data-ok="' + e + '">✓ Ada ' + s + '</button><button class="ghost sm' + (c && !c.ok ? " warnb" : "") + '" aria-pressed="' + !!(c && !c.ok) + '" data-beda="' + e + '">Beda / rusak</button></div>' +
+      (c && !c.ok ? '<div class="beda">' + [["got","Diterima"],["rus","Rusak / noda"]].map(function(k){
+        return '<span>' + k[1] + '</span><div class="step"><button data-c="' + k[0] + '" data-n="' + e + '" data-v="-1" aria-label="Kurangi ' + k[1] + '">−</button><output>' + c[k[0]] + '</output><button data-c="' + k[0] + '" data-n="' + e + '" data-v="1" aria-label="Tambah ' + k[1] + '">+</button></div>';
+      }).join("") + (c.got !== s ? '<b class="neg">' + (c.got < s ? "Kurang " + (s - c.got) : "Lebih " + (c.got - s)) + '</b>' : "") + '</div>' : "") + '</div>';
+  }).join("");
+}
+$("lrItems").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  var d = b.dataset, c;
+  if(d.ok) lf.cek[d.ok] = {ok: true, got: lf.left[d.ok], rus: 0};
+  else if(d.beda){ c = lf.cek[d.beda]; if(!c || c.ok) lf.cek[d.beda] = {got: lf.left[d.beda], rus: 0}; }
+  else if(d.c){ c = lf.cek[d.n]; c[d.c] = lClamp(c[d.c] + Number(d.v)); c.rus = Math.min(c.rus, c.got); }
+  lRecvItems();
+});
+$("lrSave").onclick = function(){
+  var by = staff(); if(!by) return;
+  var f = lf, miss = lRecvRows().filter(function(n){ return !f.cek[n]; }), got = {}, rus = {};
+  if(miss.length){ toast("Belum dicek: " + miss.join(", ")); return; }
+  LAU.items.forEach(function(n){ got[n] = f.cek[n] ? f.cek[n].got : 0; rus[n] = f.cek[n] ? f.cek[n].rus : 0; });
+  if(!lSum(got)){ toast("Belum ada yang diterima. Ketuk Batal kalau laundry belum datang."); return; }
+  if(f.up){ toast("Tunggu foto selesai diunggah"); return; }
+  if(!f.photo){ toast("Foto notanya dulu"); return; }
+  lPost(this, {a: "laundryReceive", rid: f.rid, id: f.b.id, n: f.b.recs.length, got: got, rus: rus, note: $("lrNote").value, photo: f.photo.url, staff: by}, function(){
+    var b = byId(LAU.list, f.b.id), k = b ? lKurang(b) : 0;
+    lFilter = k ? "open" : "done";
+    return f.b.place + (k ? ": kurang " + k + " pcs, tetap terbuka" : ": sudah kembali semua");
+  });
+};
+
 /* ===== Riwayat ===== */
 function isBad(e){
+  if(e.k === "laundry") return e.kurang > 0;
   return e.k === "room" ? e.status !== "Siap" : e.k === "linen" ? e.type === "Tidak diganti" : e.result === "Ada selisih";
 }
 function evTitle(e){
   if(e.k === "room") return "Kamar: " + e.status;
   if(e.k === "linen") return "Linen & towel: " + e.type;
+  if(e.k === "laundry") return "Laundry: " + e.act.toLowerCase() + " " + e.total + " pcs" + (e.act === "Diterima" ? (e.kurang ? ", kurang " + e.kurang : ", lengkap") : "");
   return "Inventori " + e.kind + ": " + e.result;
 }
 function evDetail(e){
   if(e.k === "room") return [e.guest, e.photos ? "foto " + e.photos : "", e.inv ? "inventori: " + e.inv : "", e.note].filter(Boolean).join(" · ");
   if(e.k === "linen") return [e.guest, e.slot, e.why].filter(Boolean).join(" · ");
+  if(e.k === "laundry") return e.detail;
   return [e.guest, e.short ? "Kurang: " + e.short : "", e.broken ? "Rusak: " + e.broken : "", e.note, e.photos.length ? e.photos.length + " foto" : ""].filter(Boolean).join(" · ");
 }
 function histRows(){
@@ -497,8 +751,8 @@ $("csv").onclick = function(){
   var its = HIST.items || [];
   var head = ["Tanggal","Jam","Unit","Nama tamu","Jenis","Status / kegiatan / hasil","Keterangan","Nama staf"].concat(its);
   var lines = [head].concat(histRows().map(function(e){
-    var base = [HIST.day, e.time, e.unit, e.guest, e.k === "room" ? "Kamar" : e.k === "linen" ? "Linen & towel" : "Inventori " + e.kind,
-      e.status || e.type || e.result, evDetail(e).replace(e.guest ? e.guest + " · " : "", ""), e.staff];
+    var base = [HIST.day, e.time, e.unit, e.guest, e.k === "room" ? "Kamar" : e.k === "linen" ? "Linen & towel" : e.k === "laundry" ? "Laundry" : "Inventori " + e.kind,
+      e.k === "laundry" ? e.act + " " + e.total + " pcs" + (e.kurang ? ", kurang " + e.kurang : "") : e.status || e.type || e.result, evDetail(e).replace(e.guest ? e.guest + " · " : "", ""), e.staff];
     return base.concat(its.map(function(n){ return e.counts && e.counts[n] != null ? e.counts[n] : ""; }));
   }));
   var csv = lines.map(function(r){ return r.map(function(v){ v = String(v == null ? "" : v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n");
@@ -545,6 +799,9 @@ function buildPdf(){
     lin.map(function(e){ return [e.unit, e.guest, e.slot, e.type, e.why, e.staff, e.time]; }));
   section("Inventori", ["Unit","Tamu","Cek","Hasil","Kurang","Rusak","Catatan","Staf","Jam"],
     iv.map(function(e){ return [e.unit, e.guest, e.kind, e.result, e.short, e.broken, e.note + (e.photos.length ? " (" + e.photos.length + " foto)" : ""), e.staff, e.time]; }));
+  var lau = rows.filter(function(e){ return e.k === "laundry"; });
+  if(DAY.laundryOn) section("Laundry", ["Unit","Kegiatan","Jumlah","Kurang","Rincian","Staf","Jam"],
+    lau.map(function(e){ return [e.unit, e.act, e.total, e.kurang || "", e.detail, e.staff, e.time]; }));
   doc.setFontSize(8); doc.setTextColor(120);
   doc.text("Dibuat dari aplikasi DNA Villa Operasional", 14, 290);
   return doc.output("blob");
@@ -582,12 +839,16 @@ $("pdf").onclick = function(){
 
 /* ===== Navigasi ===== */
 var TABS = [["v-today","Hari Ini",'<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>'],["v-in","Check-in",'<path d="M10 17l5-5-5-5M15 12H3M14 3h7v18h-7"/>'],
-  ["v-house","In-house",'<path d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6M3 14h18M6 9V6h5v3"/>'],["v-out","Check-out",'<path d="M14 17l5-5-5-5M19 12H7M10 3H3v18h7"/>'],["v-hist","Riwayat",'<path d="M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>']];
+  ["v-house","In-house",'<path d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6M3 14h18M6 9V6h5v3"/>'],["v-out","Check-out",'<path d="M14 17l5-5-5-5M19 12H7M10 3H3v18h7"/>'],["v-lau","Laundry",'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M7.5 6.5h3"/>'],["v-hist","Riwayat",'<path d="M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>']];
 function renderTabs(){
   var cnt = DAY ? {"v-in": DAY.checkins.filter(function(s){ return s.state.status !== "Siap"; }).length,
     "v-house": DAY.inhouse.filter(function(s){ var c = linen(s).cls; return c === "b-bad" || c === "b-warn"; }).length,
-    "v-out": DAY.checkouts.filter(function(s){ return !s.inv; }).length} : {};
-  $("tabs").innerHTML = TABS.map(function(t){
+    "v-out": DAY.checkouts.filter(function(s){ return !s.inv; }).length,
+    "v-lau": LAU ? LAU.list.filter(lBad).length : 0} : {};
+  /* Menu Laundry hanya tampil kalau server sudah mengaktifkannya. */
+  var tabs = TABS.filter(function(t){ return t[0] !== "v-lau" || (DAY && DAY.laundryOn); });
+  $("tabs").classList.toggle("six", tabs.length === 6);
+  $("tabs").innerHTML = tabs.map(function(t){
     return '<button data-go="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t[2] + '</svg>' + t[1] + (cnt[t[0]] ? '<i>' + cnt[t[0]] + '</i>' : "") + '</button>';
   }).join("");
 }
@@ -599,10 +860,10 @@ function renderUnits(){
 }
 function renderAll(){
   if(!DAY) return;
-  renderToday(); renderIn(); renderHouse(); renderOut(); renderTabs(); renderUnits();
+  renderToday(); renderIn(); renderHouse(); renderOut(); renderLaundry(); renderTabs(); renderUnits();
 }
 function show(id){
-  document.body.classList.toggle("form", id === "v-room" || id === "v-inv");
+  document.body.classList.toggle("form", ["v-room", "v-inv", "v-lsend", "v-lrecv"].indexOf(id) >= 0);
   document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("active", v.id === id); });
   window.scrollTo(0, 0);
 }
@@ -611,6 +872,14 @@ function go(id){
   if(id === "v-hist") loadHist();
 }
 document.addEventListener("click", function(e){
+  var b = e.target.closest("[data-kirim],[data-ledit],[data-lrecv],[data-lf]");
+  if(b){
+    if(b.dataset.lf){ lFilter = b.dataset.lf; renderLaundry(); }
+    else if(b.dataset.lrecv) openRecv(b.dataset.lrecv);
+    else if(b.dataset.ledit) openSend("", "", b.dataset.ledit);
+    else openSend(b.dataset.kirim, b.dataset.src);
+    return;
+  }
   var g = e.target.closest("[data-go]"); if(g){ go(g.dataset.go); return; }
   var r = e.target.closest("[data-room]"); if(r){ openRoom(r.dataset.room); return; }
   var o = e.target.closest("[data-out]"); if(o){ openInv(o.dataset.out, "out"); }

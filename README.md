@@ -1,7 +1,7 @@
 # DNA Villa — Operasional
 
 Aplikasi HP untuk tim operasional: **Hari Ini** (check-in, in-house, check-out), **room control** dengan foto per area,
-**linen & towel** (ganti setiap 3 hari dari check-in), **inventori** saat check-in dan check-out, dan **Riwayat** (unduh PDF / CSV).
+**linen & towel** (ganti setiap 3 hari dari check-in), **inventori** saat check-in dan check-out, **laundry** ke vendor (kirim, terima, selisih), dan **Riwayat** (unduh PDF / CSV).
 
 - Tampilan: halaman statis di GitHub Pages (`index.html`, `app.js`, `style.css`, `config.js`). Tidak perlu login.
 - Data: Google Sheet DNA Villa, lewat Apps Script yang dipasang sebagai Web app (alamatnya di `config.js`).
@@ -20,6 +20,20 @@ Aplikasi HP untuk tim operasional: **Hari Ini** (check-in, in-house, check-out),
 | InventoryStandard | Otomatis dari hitungan pertama, boleh dikoreksi | 1 unit |
 
 `setup()` membuat sheet & kolom yang belum ada. Data lama tidak diubah.
+
+## Laundry linen & towel
+Data laundry disimpan di spreadsheet terpisah milik akunting. ID-nya **tidak ditulis di repository ini** (publik):
+isi `CONFIG.LAUNDRY.ID` langsung di editor Apps Script, lalu jalankan `setup()`; ID disimpan di Script Property `LAUNDRY_ID`.
+Selama ID belum diisi, menu Laundry tidak tampil di aplikasi. Harga tidak pernah dikirim ke aplikasi staf.
+
+| Sheet | Diisi oleh | Satu baris = |
+|---|---|---|
+| Kirim | Aplikasi | 1 kiriman (unit atau kompleks kolektif + tanggal diserahkan) |
+| Verifikasi | Aplikasi; kolom kuning oleh akunting | 1 penerimaan / 1 nota |
+| Harga | Akunting | harga per vendor mulai tanggal tertentu (harga berubah = tambah baris baru) |
+| Unit | Admin | unit, vendor, dan dicatat per Unit / Kompleks |
+| NamaNota | Admin | nama item di nota tiap vendor |
+| Rekap | Rumus | ringkasan bulanan per vendor |
 
 ## Mengubah daftar item inventori
 Ubah `ITEMS` di `apps-script/Config.gs`, jalankan `sh tools/gabung.sh`, tempel ulang `SALIN-INI.gs`, jalankan `setup()`,

@@ -58,6 +58,34 @@ var CONFIG = {
     ['Lainnya', ['Hair dryer']]
   ],
 
+  // Laundry linen & towel. Datanya di spreadsheet terpisah milik akunting (lihat Laundry.gs).
+  LAUNDRY: {
+    ID: '', // ID spreadsheet laundry. JANGAN ditulis di repository publik; cukup di editor Apps Script.
+    SHEETS: { KIRIM: 'Kirim', TERIMA: 'Verifikasi', HARGA: 'Harga', NOTA: 'NamaNota', UNIT: 'Unit' },
+    COLS: {
+      KIRIM: {
+        id: 'ID batch', date: 'Tanggal kirim', time: 'Jam', place: 'Unit / Kompleks', asal: 'Unit asal', src: 'Asal linen',
+        vendor: 'Vendor', total: 'Total kirim', orang: 'Petugas vendor', staff: 'Nama staf', photo: 'Foto tumpukan',
+        note: 'Catatan', left: 'Belum kembali', detail: 'Rincian kurang', status: 'Status'
+      },
+      TERIMA: {
+        status: 'Status', date: 'Tanggal terima', time: 'Jam', id: 'ID batch', asal: 'Unit asal', vendor: 'Vendor',
+        sentDay: 'Tanggal kirim', sent: 'Total kirim', total: 'Total diterima', left: 'Masih kurang', rus: 'Rusak / noda',
+        note: 'Catatan staf', staff: 'Nama staf', photo: 'Foto nota', due: 'Seharusnya', extra: 'Tambahan',
+        no: 'No. nota', bill: 'Total nota', diff: 'Selisih'
+      },
+      HARGA: { vendor: 'Vendor', from: 'Berlaku mulai' },
+      NOTA: { vendor: 'Vendor' },
+      UNIT: { komplek: 'Kompleks', unit: 'Unit', vendor: 'Vendor', per: 'Dicatat per' }
+    },
+    ITEMS: ['Handuk kolam', 'Handuk mandi', 'Handuk tangan', 'Keset kamar mandi', 'Sarung bantal', 'Sprei',
+      'Sarung duvet', 'Handuk muka', 'Lap', 'Serbet makan'],
+    SRC: ['Check-out', 'Ganti linen in-house'],
+    KOL: 'Kolektif',
+    LATE_DAYS: 2,
+    SHOW_DONE_DAYS: 14
+  },
+
   STATUSES: ['Siap', 'Belum siap', 'Ada masalah'],
   DEFAULT_STATUS: 'Belum siap',
   LINEN_TYPES: ['Sudah diganti', 'Diminta tamu', 'Tidak diganti'],

@@ -4,6 +4,7 @@
  * - Menyimpan ID spreadsheet ini di Script Properties
  * - Membuat sheet baru yang belum ada: LinenLog, InventoryCheck, InventoryStandard
  * - Menambah kolom baru di RoomStatus (Nama tamu, Foto area, Inventori)
+ * - Mengaktifkan laundry (kalau CONFIG.LAUNDRY.ID diisi) dan memeriksa spreadsheet-nya
  * - Mengecek semua sheet & kolom
  * Data lama tidak diubah atau dihapus. Aman dijalankan berkali-kali.
  */
@@ -28,6 +29,7 @@ function setup() {
   readTable_(CONFIG.SHEETS.UNITS, C.UNITS, ['unit', 'bed', 'bath']);
   photoTable_();
   CacheService.getScriptCache().removeAll(['units', 'stays']);
+  setupLaundry_();
   var day = buildDay_();
   Logger.log('OK. Spreadsheet: ' + ss.getName() + ' | Folder foto: ' + folder.getUrl());
   Logger.log('Hari ini ' + day.today + ': ' + day.checkins.length + ' check-in, ' + day.inhouse.length + ' in-house, ' + day.checkouts.length + ' check-out.');
