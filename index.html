@@ -3,20 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#263B32">
+<meta name="theme-color" content="#5d8c19">
 <title>DNA Villa — Operasional</title>
 <link rel="icon" type="image/svg+xml" href="brand/dna-avatar-leaf.svg">
 <link rel="apple-touch-icon" href="brand/dna-avatar-leaf.png">
-<link rel="preload" href="brand/dm-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header>
-  <img class="logo" src="brand/dna-logo-primary-reverse.svg" alt="DNA Villa Management" width="156" height="70">
-  <div class="bar">
-    <div><h1>DNA Villa — Operasional</h1><small id="hDate">Memuat…</small></div>
-    <button class="refresh" id="btnRefresh" aria-label="Muat ulang data">↻ Muat ulang</button>
-  </div>
+  <img class="logo" src="brand/dna-logo-primary-mono-reverse.svg" alt="DNA Villa Management" width="156" height="70">
+  <button class="refresh" id="btnRefresh" aria-label="Muat ulang data">↻ Muat ulang</button>
+  <h1>DNA Villa — Operasional</h1>
+  <small id="hDate">Memuat…</small>
 </header>
 
 <main>
@@ -129,7 +127,7 @@
   <section id="v-hist" class="view">
     <h2>Riwayat</h2>
     <div class="daybar"><button class="ghost" id="dPrev" aria-label="Hari sebelumnya">‹</button><b id="dLabel"></b><button class="ghost" id="dNext" aria-label="Hari berikutnya">›</button></div>
-    <input type="date" id="dPick" aria-label="Pilih tanggal">
+    <input type="date" id="dPick" aria-label="Pilih tanggal" style="width:100%;font:inherit;font-size:17px;padding:10px;border:2px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff">
     <select id="hUnit" aria-label="Pilih unit"><option value="">Semua unit</option></select>
     <label class="tog"><input type="checkbox" id="hBad"> Hanya yang bermasalah</label>
     <div id="hist"></div>
@@ -141,7 +139,7 @@
 <nav class="tabs" id="tabs"></nav>
 <div class="toast" id="toast"></div>
 
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
